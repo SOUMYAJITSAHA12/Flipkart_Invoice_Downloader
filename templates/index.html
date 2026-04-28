@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flipkart Invoice Downloader</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary: #2874f0;
+      --primary-dark: #1a5dc8;
+      --accent: #ff9f00;
+      --bg: #f1f3f6;
+      --card: #ffffff;
+      --text: #212121;
+      --text-light: #878787;
+      --danger: #e53935;
+      --success: #43a047;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    }
+    header h1 { font-size: 1.3rem; font-weight: 600; }
+    header small { color: rgba(255,255,255,.7); font-size: .85rem; }
+
+    .container {
+      max-width: 780px;
+      margin: 24px auto;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    label { display: block; font-size: .85rem; color: var(--text-light); margin-bottom: 6px; font-weight: 500; }
+    input[type="text"], input[type="tel"], input[type="date"], select {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: .95rem;
+      transition: border-color .2s;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); }
+    .form-row { margin-bottom: 14px; }
+    .form-row-inline { display: flex; gap: 12px; }
+    .form-row-inline > * { flex: 1; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 22px;
+      border: none;
+      border-radius: 6px;
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s, opacity .2s;
+      width: 100%;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover:not(:disabled) { background: #e68e00; }
+    .btn-danger { background: var(--danger); color: #fff; padding: 6px 14px; font-size: .8rem; width: auto; }
+    .btn-danger:hover:not(:disabled) { background: #c62828; }
+    .btn-sm { padding: 6px 14px; font-size: .85rem; width: auto; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #388e3c; }
+
+    /* ── Account list ── */
+    .account-list { list-style: none; }
+    .account-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border: 1px solid #eee;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      transition: background .15s;
+    }
+    .account-item:hover { background: #f9f9f9; }
+    .account-item .phone { font-weight: 600; font-size: .95rem; }
+    .account-item .actions { display: flex; gap: 6px; align-items: center; }
+    .account-empty { color: var(--text-light); font-size: .9rem; text-align: center; padding: 20px 0; }
+
+    /* ── Group badge ── */
+    .group-badge {
+      font-size: .72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: #e8f0fe;
+      color: var(--primary);
+      margin-left: 8px;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+    }
+    .group-badge.empty { background: #f5f5f5; color: var(--text-light); }
+
+    /* ── Group filter tabs ── */
+    .group-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .group-tab {
+      padding: 6px 16px;
+      border: 1px solid #ddd;
+      border-radius: 20px;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #fff;
+      color: var(--text-light);
+      transition: all .2s;
+    }
+    .group-tab:hover { border-color: var(--primary); color: var(--primary); }
+    .group-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .group-tab .tab-count {
+      font-size: .72rem;
+      background: rgba(0,0,0,.1);
+      padding: 1px 6px;
+      border-radius: 8px;
+      margin-left: 4px;
+    }
+    .group-tab.active .tab-count { background: rgba(255,255,255,.25); }
+
+    /* ── Checkbox account selector ── */
+    .account-selector { list-style: none; margin-bottom: 14px; max-height: 400px; overflow-y: auto; }
+    .account-selector li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border: 1px solid #eee;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .account-selector li:hover { background: #f5f8ff; border-color: var(--primary); }
+    .account-selector li.selected { background: #e8f0fe; border-color: var(--primary); }
+    .account-selector li.hidden { display: none; }
+    .account-selector input[type="checkbox"] {
+      width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0;
+    }
+    .account-selector .phone-label { font-weight: 600; font-size: .95rem; flex: 1; cursor: pointer; }
+    .select-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+    .select-actions button {
+      background: none; border: 1px solid #ddd; border-radius: 4px;
+      padding: 4px 12px; font-size: .8rem; cursor: pointer; color: var(--primary); font-weight: 500;
+    }
+    .select-actions button:hover { background: #f5f8ff; }
+    .selected-count { font-size: .82rem; color: var(--text-light); margin-bottom: 10px; }
+
+    /* ── Per-account job tracker ── */
+    .job-tracker { display: none; }
+    .job-tracker.active { display: block; }
+    .job-row {
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      transition: border-color .3s;
+    }
+    .job-row.running { border-color: var(--primary); }
+    .job-row.done { border-color: var(--success); }
+    .job-row.error { border-color: var(--danger); }
+    .job-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .job-phone { font-weight: 700; font-size: .95rem; }
+    .job-status {
+      font-size: .78rem;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 10px;
+      text-transform: uppercase;
+    }
+    .job-status.running { background: #e3f2fd; color: var(--primary); }
+    .job-status.done { background: #e8f5e9; color: var(--success); }
+    .job-status.error { background: #ffebee; color: var(--danger); }
+    .job-progress-bar {
+      background: #e0e0e0;
+      border-radius: 20px;
+      height: 18px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .job-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      border-radius: 20px;
+      transition: width .4s ease;
+      width: 0%;
+    }
+    .job-message { font-size: .82rem; color: var(--text-light); min-height: 18px; }
+    .job-actions { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
+    .job-actions .count { font-weight: 700; color: var(--success); font-size: .9rem; }
+
+    .batch-summary { display: none; text-align: center; padding: 12px 0; }
+    .batch-summary.active { display: block; }
+    .batch-summary .total-count { font-size: 2rem; font-weight: 700; color: var(--success); }
+    .batch-summary .total-label { font-size: .9rem; color: var(--text-light); margin-bottom: 10px; }
+
+    .alert {
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: .88rem;
+      margin-top: 10px;
+      display: none;
+    }
+    .alert.active { display: block; }
+    .alert-error { background: #ffebee; color: var(--danger); border: 1px solid #ffcdd2; }
+    .alert-success { background: #e8f5e9; color: var(--success); border: 1px solid #c8e6c9; }
+
+    .steps { display: flex; gap: 0; margin-bottom: 20px; }
+    .step {
+      flex: 1;
+      text-align: center;
+      padding: 10px 4px;
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--text-light);
+      position: relative;
+      border-bottom: 3px solid #ddd;
+    }
+    .step.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .step.done { color: var(--success); border-bottom-color: var(--success); }
+
+    @media (max-width: 500px) {
+      .form-row-inline { flex-direction: column; gap: 8px; }
+      header h1 { font-size: 1.1rem; }
+      .card { padding: 18px; }
+      .select-actions { flex-wrap: wrap; }
+      .group-tabs { gap: 4px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Flipkart Invoice Downloader</h1>
+    <small>Bulk download invoices for delivered orders</small>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="steps">
+    <div class="step active" id="step1">1. Add Accounts</div>
+    <div class="step" id="step2">2. Select &amp; Configure</div>
+    <div class="step" id="step3">3. Download</div>
+  </div>
+
+  <!-- ── Section 1: Accounts ── -->
+  <div class="card" id="accountCard">
+    <h2>Flipkart Accounts</h2>
+    <ul class="account-list" id="accountList">
+      <li class="account-empty">No accounts added yet.</li>
+    </ul>
+    <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
+    <div class="form-row-inline">
+      <div class="form-row">
+        <label for="phoneInput">Phone Number</label>
+        <input type="tel" id="phoneInput" placeholder="e.g. 9876543210" maxlength="10">
+      </div>
+      <div class="form-row">
+        <label for="groupInput">User / Group Label</label>
+        <input type="text" id="groupInput" placeholder="e.g. Suman, Rahul" maxlength="30">
+      </div>
+    </div>
+    <p style="font-size:.82rem;color:var(--text-light);margin-bottom:12px">
+      A Chrome window will open on the server. Log in to Flipkart there, then the session is saved automatically.
+    </p>
+    <button class="btn btn-primary" id="loginBtn" onclick="startLogin()">Open Flipkart Login</button>
+    <div class="alert alert-error" id="loginError"></div>
+    <div class="alert alert-success" id="loginSuccess"></div>
+  </div>
+
+  <!-- ── Sync to Cloud ── -->
+  <div class="card" id="syncCard">
+    <h2>Sync Sessions to Cloud</h2>
+    <p style="font-size:.82rem;color:var(--text-light);margin-bottom:14px">
+      Push all login sessions from this machine to your cloud server with one click. Log in locally, sync to cloud, download invoices from anywhere.
+    </p>
+
+    <div class="form-row">
+      <label for="cloudUrl">Cloud Server URL</label>
+      <input type="text" id="cloudUrl" placeholder="e.g. https://your-app.onrender.com">
+    </div>
+
+    <button class="btn btn-accent" id="syncBtn" onclick="syncToCloud()">
+      Sync All Sessions to Cloud
+    </button>
+
+    <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
+    <p style="font-size:.8rem;color:var(--text-light);margin-bottom:8px">Or manually export/import:</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-sm" style="background:#e8f0fe;color:var(--primary);width:auto" onclick="exportAllSessions()">Export Sessions ZIP</button>
+      <label class="btn btn-sm" style="background:#fff3e0;color:#e68e00;width:auto;cursor:pointer">
+        Import Sessions ZIP
+        <input type="file" id="importZipFile" accept=".zip" onchange="importSessionsZip()" style="display:none">
+      </label>
+    </div>
+
+    <div class="alert alert-error" id="syncError"></div>
+    <div class="alert alert-success" id="syncSuccess"></div>
+  </div>
+
+  <!-- ── Section 2: Download Config ── -->
+  <div class="card" id="downloadCard">
+    <h2>Download Invoices</h2>
+
+    <div class="form-row">
+      <label>Filter by User / Group</label>
+      <div class="group-tabs" id="groupTabs"></div>
+    </div>
+
+    <div class="form-row">
+      <label>Select Accounts (up to 20)</label>
+      <div class="select-actions">
+        <button onclick="toggleSelectAll(true)">Select Visible</button>
+        <button onclick="toggleSelectAll(false)">Deselect All</button>
+      </div>
+      <ul class="account-selector" id="accountSelector">
+        <li class="account-empty">No accounts available.</li>
+      </ul>
+      <div class="selected-count" id="selectedCount">0 accounts selected</div>
+    </div>
+
+    <div class="form-row-inline">
+      <div class="form-row">
+        <label for="fromDate">From Date</label>
+        <input type="date" id="fromDate">
+      </div>
+      <div class="form-row">
+        <label for="toDate">To Date</label>
+        <input type="date" id="toDate">
+      </div>
+    </div>
+
+    <button class="btn btn-accent" id="downloadBtn" onclick="startBatchDownload()">
+      Download All Invoices
+    </button>
+    <div class="alert alert-error" id="downloadError"></div>
+  </div>
+
+  <!-- ── Section 3: Per-account job progress ── -->
+  <div class="card job-tracker" id="jobTracker">
+    <h2>Download Progress</h2>
+    <div id="jobRows"></div>
+
+    <div class="batch-summary" id="batchSummary">
+      <div class="total-count" id="totalCount">0</div>
+      <div class="total-label">total invoices downloaded</div>
+      <div style="margin-top:14px">
+        <button class="btn btn-sm btn-primary" onclick="resetUI()" style="background:#eee;color:var(--text);max-width:220px;margin:0 auto">
+          Start New Download
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let allAccounts = [];
+  let activeJobs = {};
+  let activeGroupFilter = '';  // '' means show all
+
+  const now = new Date();
+  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+  document.getElementById('fromDate').value = fmt(firstDay);
+  document.getElementById('toDate').value = fmt(now);
+
+  function fmt(d) { return d.toISOString().split('T')[0]; }
+
+  loadAccounts();
+
+  // ── Accounts ──
+
+  async function loadAccounts() {
+    try {
+      const res = await fetch('/api/accounts');
+      const data = await res.json();
+      allAccounts = data.accounts || [];
+      renderAccounts(allAccounts);
+      renderGroupTabs(allAccounts);
+      renderAccountSelector(allAccounts);
+    } catch (e) {
+      console.error('Failed to load accounts', e);
+    }
+  }
+
+  function renderAccounts(accounts) {
+    const list = document.getElementById('accountList');
+    list.innerHTML = '';
+    if (accounts.length === 0) {
+      list.innerHTML = '<li class="account-empty">No accounts added yet.</li>';
+      setStep(1);
+      return;
+    }
+    accounts.forEach(acc => {
+      const li = document.createElement('li');
+      li.className = 'account-item';
+      const groupHtml = acc.group
+        ? `<span class="group-badge">${esc(acc.group)}</span>`
+        : `<span class="group-badge empty">no group</span>`;
+      li.innerHTML = `
+        <span><span class="phone">${acc.phone}</span>${groupHtml}</span>
+        <div class="actions">
+          <button class="btn btn-sm" style="background:#e8f0fe;color:var(--primary);width:auto" onclick="editGroup('${acc.phone}','${esc(acc.group || '')}')">Edit Group</button>
+          <button class="btn btn-danger" onclick="removeAccount('${acc.phone}')">Remove</button>
+        </div>`;
+      list.appendChild(li);
+    });
+    setStep(2);
+  }
+
+  function renderGroupTabs(accounts) {
+    const container = document.getElementById('groupTabs');
+    const groups = {};
+    let ungrouped = 0;
+    accounts.forEach(acc => {
+      const g = (acc.group || '').trim();
+      if (g) groups[g] = (groups[g] || 0) + 1;
+      else ungrouped++;
+    });
+
+    const sortedGroups = Object.keys(groups).sort();
+    let html = `<span class="group-tab ${activeGroupFilter === '' ? 'active' : ''}" onclick="setGroupFilter('')">All<span class="tab-count">${accounts.length}</span></span>`;
+    sortedGroups.forEach(g => {
+      html += `<span class="group-tab ${activeGroupFilter === g ? 'active' : ''}" onclick="setGroupFilter('${esc(g)}')">${esc(g)}<span class="tab-count">${groups[g]}</span></span>`;
+    });
+    if (ungrouped > 0 && sortedGroups.length > 0) {
+      html += `<span class="group-tab ${activeGroupFilter === '__none__' ? 'active' : ''}" onclick="setGroupFilter('__none__')">Ungrouped<span class="tab-count">${ungrouped}</span></span>`;
+    }
+    container.innerHTML = html;
+  }
+
+  function setGroupFilter(group) {
+    activeGroupFilter = group;
+    renderGroupTabs(allAccounts);
+    applyGroupFilter();
+    updateSelectedCount();
+  }
+
+  function applyGroupFilter() {
+    document.querySelectorAll('#accountSelector li[data-phone]').forEach(li => {
+      const g = li.dataset.group || '';
+      let show = true;
+      if (activeGroupFilter === '__none__') {
+        show = g === '';
+      } else if (activeGroupFilter !== '') {
+        show = g === activeGroupFilter;
+      }
+      li.classList.toggle('hidden', !show);
+    });
+  }
+
+  function renderAccountSelector(accounts) {
+    const list = document.getElementById('accountSelector');
+    list.innerHTML = '';
+    if (accounts.length === 0) {
+      list.innerHTML = '<li class="account-empty">No accounts available.</li>';
+      updateSelectedCount();
+      return;
+    }
+    accounts.forEach(acc => {
+      const li = document.createElement('li');
+      li.dataset.phone = acc.phone;
+      li.dataset.group = acc.group || '';
+      const groupHtml = acc.group ? `<span class="group-badge">${esc(acc.group)}</span>` : '';
+      li.innerHTML = `
+        <input type="checkbox" value="${acc.phone}" id="chk_${acc.phone}" onchange="onCheckChange(this)">
+        <label class="phone-label" for="chk_${acc.phone}">${acc.phone}${groupHtml}</label>`;
+      li.addEventListener('click', (e) => {
+        if (e.target.tagName !== 'INPUT') {
+          const cb = li.querySelector('input');
+          cb.checked = !cb.checked;
+          onCheckChange(cb);
+        }
+      });
+      list.appendChild(li);
+    });
+    applyGroupFilter();
+    updateSelectedCount();
+  }
+
+  function onCheckChange(cb) {
+    const li = cb.closest('li');
+    li.classList.toggle('selected', cb.checked);
+    updateSelectedCount();
+  }
+
+  function getSelectedPhones() {
+    return Array.from(document.querySelectorAll('.account-selector input:checked')).map(cb => cb.value);
+  }
+
+  function updateSelectedCount() {
+    const count = getSelectedPhones().length;
+    document.getElementById('selectedCount').textContent = `${count} account${count !== 1 ? 's' : ''} selected`;
+  }
+
+  function toggleSelectAll(select) {
+    const limit = 20;
+    let checked = 0;
+    document.querySelectorAll('#accountSelector li[data-phone]').forEach(li => {
+      const cb = li.querySelector('input');
+      const isHidden = li.classList.contains('hidden');
+      if (select && !isHidden && checked < limit) {
+        cb.checked = true;
+        checked++;
+      } else if (!select) {
+        cb.checked = false;
+      }
+      li.classList.toggle('selected', cb.checked);
+    });
+    updateSelectedCount();
+  }
+
+  // ── Login ──
+
+  async function startLogin() {
+    const phone = document.getElementById('phoneInput').value.trim();
+    const group = document.getElementById('groupInput').value.trim();
+    if (!phone || phone.length < 10) {
+      showAlert('loginError', 'Enter a valid 10-digit phone number.');
+      return;
+    }
+    hideAlerts();
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true;
+    btn.textContent = 'Waiting for login... (check the browser window)';
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ phone, group })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('loginSuccess', data.message);
+        document.getElementById('phoneInput').value = '';
+        document.getElementById('groupInput').value = '';
+        loadAccounts();
+      } else {
+        showAlert('loginError', data.error);
+      }
+    } catch (e) {
+      showAlert('loginError', 'Network error. Please try again.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Open Flipkart Login';
+    }
+  }
+
+  async function editGroup(phone, currentGroup) {
+    const newGroup = prompt(`Set group label for ${phone}:`, currentGroup);
+    if (newGroup === null) return;
+    try {
+      await fetch(`/api/accounts/${phone}/group`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ group: newGroup.trim() })
+      });
+      loadAccounts();
+    } catch (e) {
+      alert('Failed to update group.');
+    }
+  }
+
+  async function removeAccount(phone) {
+    if (!confirm(`Remove account ${phone}?`)) return;
+    try {
+      await fetch(`/api/accounts/${phone}`, { method: 'DELETE' });
+      loadAccounts();
+    } catch (e) {
+      alert('Failed to remove account.');
+    }
+  }
+
+  // ── Batch Download ──
+
+  async function startBatchDownload() {
+    const phones = getSelectedPhones();
+    const fromDate = document.getElementById('fromDate').value;
+    const toDate = document.getElementById('toDate').value;
+
+    if (phones.length === 0) {
+      showAlert('downloadError', 'Select at least one account.');
+      return;
+    }
+    if (phones.length > 20) {
+      showAlert('downloadError', 'Maximum 20 accounts at a time.');
+      return;
+    }
+    if (!fromDate || !toDate) {
+      showAlert('downloadError', 'Select both From and To dates.');
+      return;
+    }
+    if (fromDate > toDate) {
+      showAlert('downloadError', 'From date must be before To date.');
+      return;
+    }
+
+    hideAlerts();
+    document.getElementById('downloadBtn').disabled = true;
+    activeJobs = {};
+
+    const phoneGroupMap = {};
+    allAccounts.forEach(a => { phoneGroupMap[a.phone] = a.group || ''; });
+
+    const container = document.getElementById('jobRows');
+    container.innerHTML = '';
+    phones.forEach(phone => {
+      const group = phoneGroupMap[phone];
+      const groupHtml = group ? `<span class="group-badge">${esc(group)}</span>` : '';
+      activeJobs[phone] = { jobId: null, status: 'pending', count: 0 };
+      container.innerHTML += `
+        <div class="job-row" id="job_${phone}">
+          <div class="job-header">
+            <span class="job-phone">${phone}${groupHtml}</span>
+            <span class="job-status running" id="status_${phone}">QUEUED</span>
+          </div>
+          <div class="job-progress-bar">
+            <div class="job-progress-fill" id="bar_${phone}"></div>
+          </div>
+          <div class="job-message" id="msg_${phone}">Waiting to start...</div>
+          <div class="job-actions" id="actions_${phone}" style="display:none"></div>
+        </div>`;
+    });
+
+    document.getElementById('jobTracker').classList.add('active');
+    document.getElementById('batchSummary').classList.remove('active');
+    setStep(3);
+
+    const promises = phones.map(phone => startSingleJob(phone, fromDate, toDate));
+    await Promise.allSettled(promises);
+    showBatchSummary();
+  }
+
+  async function startSingleJob(phone, fromDate, toDate) {
+    const row = document.getElementById(`job_${phone}`);
+    const statusEl = document.getElementById(`status_${phone}`);
+    const barEl = document.getElementById(`bar_${phone}`);
+    const msgEl = document.getElementById(`msg_${phone}`);
+
+    row.className = 'job-row running';
+    statusEl.className = 'job-status running';
+    statusEl.textContent = 'RUNNING';
+    msgEl.textContent = 'Starting...';
+
+    try {
+      const res = await fetch('/api/download', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ phone, from_date: fromDate, to_date: toDate })
+      });
+      const data = await res.json();
+      if (!data.success) { markJobError(phone, data.error); return; }
+      activeJobs[phone].jobId = data.job_id;
+      await trackJobProgress(phone, data.job_id);
+    } catch (e) {
+      markJobError(phone, 'Network error.');
+    }
+  }
+
+  function trackJobProgress(phone, jobId) {
+    return new Promise((resolve) => {
+      const barEl = document.getElementById(`bar_${phone}`);
+      const msgEl = document.getElementById(`msg_${phone}`);
+
+      function handleEvent(data) {
+        if (data.stage === 'complete') {
+          markJobDone(phone, data.result);
+          resolve();
+          return true;
+        }
+        if (data.stage === 'downloading' && data.total && data.downloaded !== undefined) {
+          barEl.style.width = (20 + Math.round((data.downloaded / data.total) * 70)) + '%';
+        } else if (data.stage === 'starting' || data.stage === 'navigating') {
+          barEl.style.width = '5%';
+        } else if (data.stage === 'scanning') {
+          barEl.style.width = '15%';
+        } else if (data.stage === 'packaging') {
+          barEl.style.width = '95%';
+        } else if (data.stage === 'done') {
+          barEl.style.width = '100%';
+        }
+        msgEl.textContent = data.message || '';
+        return false;
+      }
+
+      try {
+        const es = new EventSource(`/api/progress/${jobId}`);
+        es.onmessage = (event) => {
+          const done = handleEvent(JSON.parse(event.data));
+          if (done) es.close();
+        };
+        es.onerror = () => {
+          es.close();
+          pollToCompletion(phone, jobId, handleEvent, resolve);
+        };
+      } catch (e) {
+        pollToCompletion(phone, jobId, handleEvent, resolve);
+      }
+    });
+  }
+
+  function pollToCompletion(phone, jobId, handleEvent, resolve) {
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/job-status/${jobId}`);
+        const data = await res.json();
+        if (data.last_event) handleEvent(data.last_event);
+        if (data.status === 'done') {
+          clearInterval(interval);
+          markJobDone(phone, data.job);
+          resolve();
+        }
+      } catch (e) {
+        document.getElementById(`msg_${phone}`).textContent = 'Waiting for server...';
+      }
+    }, 2000);
+  }
+
+  function markJobDone(phone, result) {
+    const row = document.getElementById(`job_${phone}`);
+    const statusEl = document.getElementById(`status_${phone}`);
+    const barEl = document.getElementById(`bar_${phone}`);
+    const actionsEl = document.getElementById(`actions_${phone}`);
+    const count = result.count || 0;
+    const jobId = activeJobs[phone].jobId;
+
+    activeJobs[phone].status = 'done';
+    activeJobs[phone].count = count;
+    barEl.style.width = '100%';
+    row.className = 'job-row done';
+    statusEl.className = 'job-status done';
+    statusEl.textContent = 'DONE';
+
+    actionsEl.style.display = 'flex';
+    if (count > 0 && jobId) {
+      actionsEl.innerHTML = `
+        <span class="count">${count} invoice${count !== 1 ? 's' : ''}</span>
+        <button class="btn btn-sm btn-success" onclick="window.location.href='/api/download-file/${jobId}'">Download ZIP</button>`;
+    } else {
+      actionsEl.innerHTML = `<span style="font-size:.85rem;color:var(--text-light)">${result.message || result.error || 'No invoices found.'}</span>`;
+    }
+
+    if (result.error) {
+      row.className = 'job-row error';
+      statusEl.className = 'job-status error';
+      statusEl.textContent = 'ERROR';
+    }
+  }
+
+  function markJobError(phone, errorMsg) {
+    const row = document.getElementById(`job_${phone}`);
+    const statusEl = document.getElementById(`status_${phone}`);
+    const msgEl = document.getElementById(`msg_${phone}`);
+
+    activeJobs[phone].status = 'error';
+    row.className = 'job-row error';
+    statusEl.className = 'job-status error';
+    statusEl.textContent = 'ERROR';
+    msgEl.textContent = errorMsg;
+  }
+
+  function showBatchSummary() {
+    const totalInvoices = Object.values(activeJobs).reduce((s, j) => s + (j.count || 0), 0);
+    document.getElementById('totalCount').textContent = totalInvoices;
+    document.getElementById('batchSummary').classList.add('active');
+    document.getElementById('downloadBtn').disabled = false;
+  }
+
+  function resetUI() {
+    document.getElementById('jobTracker').classList.remove('active');
+    document.getElementById('batchSummary').classList.remove('active');
+    document.getElementById('jobRows').innerHTML = '';
+    document.getElementById('downloadBtn').disabled = false;
+    activeJobs = {};
+    setStep(2);
+  }
+
+  function setStep(n) {
+    document.querySelectorAll('.step').forEach((el, i) => {
+      el.classList.remove('active', 'done');
+      if (i + 1 < n) el.classList.add('done');
+      if (i + 1 === n) el.classList.add('active');
+    });
+  }
+
+  function showAlert(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    el.classList.add('active');
+  }
+
+  function hideAlerts() {
+    document.querySelectorAll('.alert').forEach(el => {
+      el.classList.remove('active');
+      el.textContent = '';
+    });
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // ── Sync to Cloud ──
+
+  // Restore saved cloud URL
+  const savedCloudUrl = localStorage.getItem('cloudUrl') || '';
+  if (savedCloudUrl) document.getElementById('cloudUrl').value = savedCloudUrl;
+
+  async function syncToCloud() {
+    const cloudUrl = document.getElementById('cloudUrl').value.trim().replace(/\/+$/, '');
+    if (!cloudUrl) {
+      showAlert('syncError', 'Enter your cloud server URL.');
+      return;
+    }
+    localStorage.setItem('cloudUrl', cloudUrl);
+    hideAlerts();
+
+    const btn = document.getElementById('syncBtn');
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+
+    try {
+      const res = await fetch('/api/sync-to-cloud', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ cloud_url: cloudUrl })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('syncSuccess', data.message);
+      } else {
+        showAlert('syncError', data.error);
+      }
+    } catch (e) {
+      showAlert('syncError', 'Sync failed. Check if local server is running.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync All Sessions to Cloud';
+    }
+  }
+
+  function exportAllSessions() {
+    window.location.href = '/api/export-all-sessions';
+  }
+
+  async function importSessionsZip() {
+    const fileInput = document.getElementById('importZipFile');
+    if (!fileInput.files.length) return;
+    hideAlerts();
+    const form = new FormData();
+    form.append('file', fileInput.files[0]);
+    try {
+      const res = await fetch('/api/import-sessions-zip', { method: 'POST', body: form });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('syncSuccess', data.message);
+        fileInput.value = '';
+        loadAccounts();
+      } else {
+        showAlert('syncError', data.error);
+      }
+    } catch (e) {
+      showAlert('syncError', 'Upload failed.');
+    }
+  }
+
+  document.getElementById('phoneInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startLogin();
+  });
+</script>
+
+</body>
+</html>
