@@ -77,20 +77,29 @@ def parse_flipkart_date(text: str) -> datetime | None:
 
 
 def _parse_delivery_date_from_text(text: str) -> datetime | None:
-    """Extract delivery date from text like 'Delivered on Apr 24'."""
-    # Match "Delivered on Mon DD" (no year) -- assume current year
-    match = re.search(r"Delivered\s+on\s+(\w{3})\s+(\d{1,2})", text, re.IGNORECASE)
+    """Extract delivery date from text like 'Delivered on Apr 24' or 'Delivered on Dec 25, 2025'."""
+    match = re.search(
+        r"Delivered\s+on\s+(\w{3})\s+(\d{1,2})(?:,?\s+(\d{4}))?",
+        text, re.IGNORECASE,
+    )
     if match:
         month = MONTH_MAP.get(match.group(1).lower()[:3])
         day = int(match.group(2))
         if month:
-            year = datetime.now().year
+            if match.group(3):
+                year = int(match.group(3))
+            else:
+                year = datetime.now().year
+                try:
+                    if datetime(year, month, day) > datetime.now():
+                        year -= 1
+                except ValueError:
+                    pass
             try:
                 return datetime(year, month, day)
             except ValueError:
                 pass
 
-    # Fallback to full date parsing
     return parse_flipkart_date(text)
 
 
