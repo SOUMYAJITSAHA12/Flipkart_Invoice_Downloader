@@ -77,28 +77,29 @@ def parse_flipkart_date(text: str) -> datetime | None:
 
 
 def _parse_delivery_date_from_text(text: str) -> datetime | None:
-    """Extract delivery date from text like 'Delivered on Apr 24' or 'Delivered on Dec 25, 2025'."""
-    match = re.search(
-        r"Delivered\s+on\s+(\w{3})\s+(\d{1,2})(?:,?\s+(\d{4}))?",
-        text, re.IGNORECASE,
-    )
-    if match:
-        month = MONTH_MAP.get(match.group(1).lower()[:3])
-        day = int(match.group(2))
-        if month:
-            if match.group(3):
-                year = int(match.group(3))
-            else:
-                year = datetime.now().year
+    """Extract delivery date from text like 'Delivered on Apr 24', 'Delivered Apr 25, 2025', etc."""
+    for pat in [
+        r"Delivered\s+(?:on\s+)?(\w{3})\s+(\d{1,2})(?:,?\s+(\d{4}))?",
+        r"Delivered[\s,·•|\-]+(\w{3})\s+(\d{1,2})(?:,?\s+(\d{4}))?",
+    ]:
+        match = re.search(pat, text, re.IGNORECASE)
+        if match:
+            month = MONTH_MAP.get(match.group(1).lower()[:3])
+            day = int(match.group(2))
+            if month:
+                if match.group(3):
+                    year = int(match.group(3))
+                else:
+                    year = datetime.now().year
+                    try:
+                        if datetime(year, month, day) > datetime.now():
+                            year -= 1
+                    except ValueError:
+                        pass
                 try:
-                    if datetime(year, month, day) > datetime.now():
-                        year -= 1
+                    return datetime(year, month, day)
                 except ValueError:
                     pass
-            try:
-                return datetime(year, month, day)
-            except ValueError:
-                pass
 
     return parse_flipkart_date(text)
 
@@ -352,63 +353,94 @@ def _collect_delivered_orders(
     page: Page, from_date: datetime, to_date: datetime, emit: Callable,
 ) -> list[dict]:
     """
-    Scrape the orders list page using Flipkart's "Delivered" filter and
-    infinite scroll to load all delivered orders, then filter by date range.
+    Scrape the orders list page: apply the Delivered filter, scroll until
+    orders older than from_date are visible, then filter by date range.
     """
-    # Step 1: Click the "Delivered" filter to narrow results
+    LINK_SEL_JS = 'a[href*="order_details"], a[href*="order_id"], a[href*="orderId"], a[href*="orderItemId"]'
+    LINK_SEL_ESC = LINK_SEL_JS.replace('"', '\\"')
+
+    # Click the "Delivered" filter
+    delivered_filter_clicked = False
     emit({"stage": "scanning", "message": "Applying 'Delivered' filter..."})
     try:
         delivered_filter = page.get_by_text("Delivered", exact=True).first
         if delivered_filter.is_visible(timeout=5000):
             delivered_filter.click()
             time.sleep(3)
+            delivered_filter_clicked = True
     except (PlaywrightTimeout, Exception):
-        pass  # Continue without filter if it's not available
+        pass
 
-    # Step 2: Scroll to load all orders via infinite scroll
-    MAX_SCROLLS = 30
+    # Scroll to load orders — keep going until we reach orders older than
+    # from_date or run out of content (no_change_streak stops the loop).
+    MAX_SCROLLS = 100
     prev_count = 0
     no_change_streak = 0
+    reached_target = False
+
     for scroll_num in range(1, MAX_SCROLLS + 1):
         curr_count = page.evaluate(
-            "document.querySelectorAll('a[href*=\"order_details\"], a[href*=\"order_id\"]').length"
+            f"document.querySelectorAll('{LINK_SEL_ESC}').length"
         )
         if curr_count == prev_count:
             no_change_streak += 1
-            if no_change_streak >= 2:
+            if no_change_streak >= 3:
                 break
         else:
             no_change_streak = 0
-            emit({"stage": "scanning", "message": f"Loading orders... ({curr_count} found)"})
+            if scroll_num % 5 == 0 or curr_count < 30:
+                emit({"stage": "scanning", "message": f"Loading orders... ({curr_count} found, scroll {scroll_num})"})
 
         prev_count = curr_count
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         time.sleep(2)
 
-    # Step 3: Extract all order links from the fully loaded page
+        # Every 10 scrolls, peek at the oldest visible order date;
+        # stop early if we've scrolled past the target range.
+        if scroll_num % 10 == 0 and curr_count > 0:
+            try:
+                tail_text = page.evaluate(f"""() => {{
+                    const links = document.querySelectorAll('{LINK_SEL_JS}');
+                    if (links.length === 0) return '';
+                    return links[links.length - 1].innerText.substring(0, 300);
+                }}""")
+                oldest = _parse_delivery_date_from_text(tail_text) if tail_text else None
+                if oldest and oldest < from_date:
+                    reached_target = True
+                    emit({"stage": "scanning", "message": f"Loaded orders back to {oldest.strftime('%b %Y')}."})
+                    break
+            except Exception:
+                pass
+
     emit({"stage": "scanning", "message": "Parsing order details..."})
     order_data = page.evaluate("""() => {
         const results = [];
-        const links = document.querySelectorAll('a[href*="order_details"], a[href*="order_id"]');
+        const links = document.querySelectorAll(
+            'a[href*="order_details"], a[href*="order_id"], a[href*="orderId"], a[href*="orderItemId"]'
+        );
         for (const link of links) {
             const text = link.innerText || '';
             const href = link.getAttribute('href') || '';
-            if (href && text.length > 20) {
+            if (href && text.length > 10) {
                 results.push({ text, href });
             }
         }
         return results;
     }""")
 
-    # Step 4: Parse and filter orders by date range
     seen_ids = set()
     all_orders = []
+    all_parsed_dates = []
+    skipped_no_delivered = 0
+    skipped_no_date = 0
+    skipped_out_of_range = 0
 
     for item in order_data:
         text = item["text"]
         href = item["href"]
 
-        if "delivered" not in text.lower():
+        if not delivered_filter_clicked and "delivered" not in text.lower():
+            skipped_no_delivered += 1
             continue
 
         if "share_token" in href:
@@ -416,13 +448,23 @@ def _collect_delivered_orders(
 
         delivery_date = _parse_delivery_date_from_text(text)
         if not delivery_date:
+            skipped_no_date += 1
+            first_line = text.split("\n")[0].strip()[:80] if text else "(empty)"
+            print(f"[DEBUG] No date parsed from: {first_line!r}", flush=True)
             continue
+
+        all_parsed_dates.append(delivery_date)
 
         if delivery_date < from_date or delivery_date > to_date:
+            skipped_out_of_range += 1
             continue
 
-        order_id_match = re.search(r"order_id=(OD\w+)", href)
-        order_id = order_id_match.group(1) if order_id_match else ""
+        order_id = ""
+        for oid_pat in [r"order_id=(OD\w+)", r"orderId=(OD\w+)", r"(OD\d{10,})"]:
+            oid_match = re.search(oid_pat, href)
+            if oid_match:
+                order_id = oid_match.group(1)
+                break
 
         if order_id and order_id in seen_ids:
             continue
@@ -458,6 +500,16 @@ def _collect_delivered_orders(
             "delivery_date": delivery_date,
             "detail_url": detail_url,
         })
+
+    if all_parsed_dates:
+        min_d = min(all_parsed_dates).strftime("%Y-%m-%d")
+        max_d = max(all_parsed_dates).strftime("%Y-%m-%d")
+    else:
+        min_d = max_d = "N/A"
+    print(f"[DEBUG] links={len(order_data)}, filter_clicked={delivered_filter_clicked}, reached_target={reached_target}", flush=True)
+    print(f"[DEBUG] Skipped: no_delivered={skipped_no_delivered}, no_date={skipped_no_date}, out_of_range={skipped_out_of_range}", flush=True)
+    print(f"[DEBUG] Dates: {len(all_parsed_dates)} parsed, range={min_d}..{max_d}", flush=True)
+    print(f"[DEBUG] Final matched orders: {len(all_orders)}", flush=True)
 
     return all_orders
 
