@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Flipkart Invoice Downloader</title>
+  <title>Invoice Downloader</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -117,6 +117,44 @@
     .account-item .phone { font-weight: 600; font-size: .95rem; }
     .account-item .actions { display: flex; gap: 6px; align-items: center; }
     .account-empty { color: var(--text-light); font-size: .9rem; text-align: center; padding: 20px 0; }
+
+    /* ── Platform tabs ── */
+    .platform-tabs {
+      display: flex;
+      gap: 0;
+      margin-bottom: 16px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .platform-tab {
+      flex: 1;
+      text-align: center;
+      padding: 10px 16px;
+      font-size: .88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #f9f9f9;
+      color: var(--text-light);
+      border: none;
+      transition: all .2s;
+    }
+    .platform-tab:not(:last-child) { border-right: 1px solid #ddd; }
+    .platform-tab:hover { background: #eef2ff; color: var(--primary); }
+    .platform-tab.active-fk { background: var(--primary); color: #fff; }
+    .platform-tab.active-amz { background: #ff9900; color: #fff; }
+
+    .platform-badge {
+      font-size: .65rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+      text-transform: uppercase;
+      letter-spacing: .3px;
+    }
+    .platform-badge.fk { background: #e8f0fe; color: var(--primary); }
+    .platform-badge.amz { background: #fff3e0; color: #e68e00; }
 
     /* ── Group badge ── */
     .group-badge {
@@ -236,6 +274,11 @@
     .job-message { font-size: .82rem; color: var(--text-light); min-height: 18px; }
     .job-actions { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
     .job-actions .count { font-weight: 700; color: var(--success); font-size: .9rem; }
+    .btn-relogin {
+      background: var(--accent); color: #fff; border: none; padding: 6px 16px;
+      border-radius: 6px; font-size: .82rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-relogin:hover { filter: brightness(1.08); }
 
     .batch-summary { display: none; text-align: center; padding: 12px 0; }
     .batch-summary.active { display: block; }
@@ -280,8 +323,8 @@
 
 <header>
   <div>
-    <h1>Flipkart Invoice Downloader</h1>
-    <small>Bulk download invoices for delivered orders</small>
+    <h1>Invoice Downloader</h1>
+    <small>Bulk download invoices from Flipkart &amp; Amazon</small>
   </div>
 </header>
 
@@ -295,25 +338,52 @@
 
   <!-- ── Section 1: Accounts ── -->
   <div class="card" id="accountCard">
-    <h2>Flipkart Accounts</h2>
+    <h2>Accounts</h2>
+    <div class="platform-tabs">
+      <div class="platform-tab active-fk" id="ptabFk" onclick="setPlatform('flipkart')">Flipkart</div>
+      <div class="platform-tab" id="ptabAmz" onclick="setPlatform('amazon')">Amazon</div>
+    </div>
     <ul class="account-list" id="accountList">
       <li class="account-empty">No accounts added yet.</li>
     </ul>
     <hr style="border:none;border-top:1px solid #eee;margin:16px 0">
-    <div class="form-row-inline">
-      <div class="form-row">
-        <label for="phoneInput">Phone Number</label>
-        <input type="tel" id="phoneInput" placeholder="e.g. 9876543210" maxlength="10">
+
+    <!-- Flipkart login form -->
+    <div id="loginFormFk">
+      <div class="form-row-inline">
+        <div class="form-row">
+          <label for="phoneInput">Phone Number</label>
+          <input type="tel" id="phoneInput" placeholder="e.g. 9876543210" maxlength="10">
+        </div>
+        <div class="form-row">
+          <label for="groupInput">User / Group Label</label>
+          <input type="text" id="groupInput" placeholder="e.g. Suman, Rahul" maxlength="30">
+        </div>
       </div>
-      <div class="form-row">
-        <label for="groupInput">User / Group Label</label>
-        <input type="text" id="groupInput" placeholder="e.g. Suman, Rahul" maxlength="30">
-      </div>
+      <p style="font-size:.82rem;color:var(--text-light);margin-bottom:12px">
+        A Chrome window will open. Log in to Flipkart there, then the session is saved automatically.
+      </p>
+      <button class="btn btn-primary" id="loginBtn" onclick="startLogin()">Open Flipkart Login</button>
     </div>
-    <p style="font-size:.82rem;color:var(--text-light);margin-bottom:12px">
-      A Chrome window will open on the server. Log in to Flipkart there, then the session is saved automatically.
-    </p>
-    <button class="btn btn-primary" id="loginBtn" onclick="startLogin()">Open Flipkart Login</button>
+
+    <!-- Amazon login form -->
+    <div id="loginFormAmz" style="display:none">
+      <div class="form-row-inline">
+        <div class="form-row">
+          <label for="amzEmailInput">Amazon Email</label>
+          <input type="text" id="amzEmailInput" placeholder="e.g. user@gmail.com">
+        </div>
+        <div class="form-row">
+          <label for="amzGroupInput">User / Group Label</label>
+          <input type="text" id="amzGroupInput" placeholder="e.g. Suman, Rahul" maxlength="30">
+        </div>
+      </div>
+      <p style="font-size:.82rem;color:var(--text-light);margin-bottom:12px">
+        A Chrome window will open. Log in to Amazon India there, then the session is saved automatically.
+      </p>
+      <button class="btn btn-accent" id="amzLoginBtn" onclick="startAmazonLogin()">Open Amazon Login</button>
+    </div>
+
     <div class="alert alert-error" id="loginError"></div>
     <div class="alert alert-success" id="loginSuccess"></div>
   </div>
@@ -351,6 +421,11 @@
   <!-- ── Section 2: Download Config ── -->
   <div class="card" id="downloadCard">
     <h2>Download Invoices</h2>
+
+    <div class="platform-tabs" style="margin-bottom:14px">
+      <div class="platform-tab active-fk" id="dlPtabFk" onclick="setPlatform('flipkart')">Flipkart</div>
+      <div class="platform-tab" id="dlPtabAmz" onclick="setPlatform('amazon')">Amazon</div>
+    </div>
 
     <div class="form-row">
       <label>Filter by User / Group</label>
@@ -407,7 +482,8 @@
 <script>
   let allAccounts = [];
   let activeJobs = {};
-  let activeGroupFilter = '';  // '' means show all
+  let activeGroupFilter = '';
+  let activePlatform = 'flipkart';  // 'flipkart' or 'amazon'
 
   const now = new Date();
   const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -418,13 +494,35 @@
 
   loadAccounts();
 
+  // ── Platform toggle ──
+
+  function setPlatform(p) {
+    activePlatform = p;
+    // Sync both sets of platform tabs (account card + download card)
+    document.getElementById('ptabFk').className = 'platform-tab' + (p === 'flipkart' ? ' active-fk' : '');
+    document.getElementById('ptabAmz').className = 'platform-tab' + (p === 'amazon' ? ' active-amz' : '');
+    document.getElementById('dlPtabFk').className = 'platform-tab' + (p === 'flipkart' ? ' active-fk' : '');
+    document.getElementById('dlPtabAmz').className = 'platform-tab' + (p === 'amazon' ? ' active-amz' : '');
+    document.getElementById('loginFormFk').style.display = p === 'flipkart' ? '' : 'none';
+    document.getElementById('loginFormAmz').style.display = p === 'amazon' ? '' : 'none';
+    renderAccounts(allAccounts);
+    renderGroupTabs(allAccounts);
+    renderAccountSelector(allAccounts);
+  }
+
   // ── Accounts ──
 
   async function loadAccounts() {
     try {
-      const res = await fetch('/api/accounts');
-      const data = await res.json();
-      allAccounts = data.accounts || [];
+      const [fkRes, amzRes] = await Promise.all([
+        fetch('/api/accounts'),
+        fetch('/api/amazon/accounts'),
+      ]);
+      const fkData = await fkRes.json();
+      const amzData = await amzRes.json();
+      const fkAccounts = (fkData.accounts || []).map(a => ({...a, platform: 'flipkart', id: a.phone}));
+      const amzAccounts = (amzData.accounts || []).map(a => ({...a, platform: 'amazon', id: a.email, phone: a.email}));
+      allAccounts = [...fkAccounts, ...amzAccounts];
       renderAccounts(allAccounts);
       renderGroupTabs(allAccounts);
       renderAccountSelector(allAccounts);
@@ -436,40 +534,49 @@
   function renderAccounts(accounts) {
     const list = document.getElementById('accountList');
     list.innerHTML = '';
-    if (accounts.length === 0) {
+    const filtered = accounts.filter(a => a.platform === activePlatform);
+    if (filtered.length === 0) {
       list.innerHTML = '<li class="account-empty">No accounts added yet.</li>';
-      setStep(1);
+      if (allAccounts.length === 0) setStep(1);
       return;
     }
-    accounts.forEach(acc => {
+    filtered.forEach(acc => {
       const li = document.createElement('li');
       li.className = 'account-item';
       const groupHtml = acc.group
         ? `<span class="group-badge">${esc(acc.group)}</span>`
         : `<span class="group-badge empty">no group</span>`;
+      const displayId = acc.id;
+      const editFn = acc.platform === 'amazon'
+        ? `editAmazonGroup('${esc(acc.id)}','${esc(acc.group || '')}')`
+        : `editGroup('${acc.id}','${esc(acc.group || '')}')`;
+      const removeFn = acc.platform === 'amazon'
+        ? `removeAmazonAccount('${esc(acc.id)}')`
+        : `removeAccount('${acc.id}')`;
       li.innerHTML = `
-        <span><span class="phone">${acc.phone}</span>${groupHtml}</span>
+        <span><span class="phone">${esc(displayId)}</span>${groupHtml}</span>
         <div class="actions">
-          <button class="btn btn-sm" style="background:#e8f0fe;color:var(--primary);width:auto" onclick="editGroup('${acc.phone}','${esc(acc.group || '')}')">Edit Group</button>
-          <button class="btn btn-danger" onclick="removeAccount('${acc.phone}')">Remove</button>
+          <button class="btn btn-sm" style="background:#e8f0fe;color:var(--primary);width:auto" onclick="${editFn}">Edit Group</button>
+          <button class="btn btn-danger" onclick="${removeFn}">Remove</button>
         </div>`;
       list.appendChild(li);
     });
-    setStep(2);
+    if (allAccounts.length > 0) setStep(2);
   }
 
   function renderGroupTabs(accounts) {
     const container = document.getElementById('groupTabs');
+    const filtered = accounts.filter(a => a.platform === activePlatform);
     const groups = {};
     let ungrouped = 0;
-    accounts.forEach(acc => {
+    filtered.forEach(acc => {
       const g = (acc.group || '').trim();
       if (g) groups[g] = (groups[g] || 0) + 1;
       else ungrouped++;
     });
 
     const sortedGroups = Object.keys(groups).sort();
-    let html = `<span class="group-tab ${activeGroupFilter === '' ? 'active' : ''}" onclick="setGroupFilter('')">All<span class="tab-count">${accounts.length}</span></span>`;
+    let html = `<span class="group-tab ${activeGroupFilter === '' ? 'active' : ''}" onclick="setGroupFilter('')">All<span class="tab-count">${filtered.length}</span></span>`;
     sortedGroups.forEach(g => {
       html += `<span class="group-tab ${activeGroupFilter === g ? 'active' : ''}" onclick="setGroupFilter('${esc(g)}')">${esc(g)}<span class="tab-count">${groups[g]}</span></span>`;
     });
@@ -502,19 +609,26 @@
   function renderAccountSelector(accounts) {
     const list = document.getElementById('accountSelector');
     list.innerHTML = '';
-    if (accounts.length === 0) {
+    const filtered = accounts.filter(a => a.platform === activePlatform);
+    if (filtered.length === 0) {
       list.innerHTML = '<li class="account-empty">No accounts available.</li>';
       updateSelectedCount();
       return;
     }
-    accounts.forEach(acc => {
+    filtered.forEach(acc => {
       const li = document.createElement('li');
-      li.dataset.phone = acc.phone;
+      const uid = acc.platform + '_' + acc.id;
+      li.dataset.phone = uid;
       li.dataset.group = acc.group || '';
+      li.dataset.platform = acc.platform;
+      li.dataset.accountId = acc.id;
       const groupHtml = acc.group ? `<span class="group-badge">${esc(acc.group)}</span>` : '';
+      const pBadge = acc.platform === 'amazon'
+        ? '<span class="platform-badge amz">AMZ</span>'
+        : '<span class="platform-badge fk">FK</span>';
       li.innerHTML = `
-        <input type="checkbox" value="${acc.phone}" id="chk_${acc.phone}" onchange="onCheckChange(this)">
-        <label class="phone-label" for="chk_${acc.phone}">${acc.phone}${groupHtml}</label>`;
+        <input type="checkbox" value="${uid}" id="chk_${uid}" onchange="onCheckChange(this)">
+        <label class="phone-label" for="chk_${uid}">${esc(acc.id)}${pBadge}${groupHtml}</label>`;
       li.addEventListener('click', (e) => {
         if (e.target.tagName !== 'INPUT') {
           const cb = li.querySelector('input');
@@ -539,7 +653,8 @@
   }
 
   function updateSelectedCount() {
-    const count = getSelectedPhones().length;
+    const items = getSelectedItems();
+    const count = items.length;
     document.getElementById('selectedCount').textContent = `${count} account${count !== 1 ? 's' : ''} selected`;
   }
 
@@ -621,18 +736,124 @@
     }
   }
 
+  // ── Amazon Login & Account Management ──
+
+  async function startAmazonLogin() {
+    const email = document.getElementById('amzEmailInput').value.trim();
+    const group = document.getElementById('amzGroupInput').value.trim();
+    if (!email || !email.includes('@')) {
+      showAlert('loginError', 'Enter a valid email address.');
+      return;
+    }
+    hideAlerts();
+    const btn = document.getElementById('amzLoginBtn');
+    btn.disabled = true;
+    btn.textContent = 'Waiting for login... (check the browser window)';
+    try {
+      const res = await fetch('/api/amazon/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ email, group })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showAlert('loginSuccess', data.message);
+        document.getElementById('amzEmailInput').value = '';
+        document.getElementById('amzGroupInput').value = '';
+        loadAccounts();
+      } else {
+        showAlert('loginError', data.error);
+      }
+    } catch (e) {
+      showAlert('loginError', 'Network error. Please try again.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Open Amazon Login';
+    }
+  }
+
+  async function reloginAmazon(email, uid) {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = 'Opening browser...';
+
+    const msgEl = document.getElementById(`msg_${uid}`);
+    if (msgEl) msgEl.textContent = 'Waiting for Amazon login... (check browser window)';
+
+    try {
+      const res = await fetch('/api/amazon/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+      if (data.success) {
+        btn.textContent = 'Logged in!';
+        btn.style.background = 'var(--success)';
+        if (msgEl) msgEl.textContent = 'Session refreshed. Click "Start New Download" to retry.';
+        loadAccounts();
+      } else {
+        btn.textContent = 'Re-login';
+        btn.disabled = false;
+        if (msgEl) msgEl.textContent = data.error || 'Login failed. Try again.';
+      }
+    } catch (e) {
+      btn.textContent = 'Re-login';
+      btn.disabled = false;
+      if (msgEl) msgEl.textContent = 'Network error. Please try again.';
+    }
+  }
+
+  async function editAmazonGroup(email, currentGroup) {
+    const newGroup = prompt(`Set group label for ${email}:`, currentGroup);
+    if (newGroup === null) return;
+    try {
+      await fetch(`/api/amazon/accounts/${encodeURIComponent(email)}/group`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ group: newGroup.trim() })
+      });
+      loadAccounts();
+    } catch (e) {
+      alert('Failed to update group.');
+    }
+  }
+
+  async function removeAmazonAccount(email) {
+    if (!confirm(`Remove Amazon account ${email}?`)) return;
+    try {
+      await fetch(`/api/amazon/accounts/${encodeURIComponent(email)}`, { method: 'DELETE' });
+      loadAccounts();
+    } catch (e) {
+      alert('Failed to remove account.');
+    }
+  }
+
   // ── Batch Download ──
 
+  function getSelectedItems() {
+    const items = [];
+    document.querySelectorAll('.account-selector input:checked').forEach(cb => {
+      const li = cb.closest('li');
+      items.push({
+        uid: cb.value,
+        platform: li.dataset.platform,
+        accountId: li.dataset.accountId,
+      });
+    });
+    return items;
+  }
+
   async function startBatchDownload() {
-    const phones = getSelectedPhones();
+    const items = getSelectedItems();
     const fromDate = document.getElementById('fromDate').value;
     const toDate = document.getElementById('toDate').value;
 
-    if (phones.length === 0) {
+    if (items.length === 0) {
       showAlert('downloadError', 'Select at least one account.');
       return;
     }
-    if (phones.length > 20) {
+    if (items.length > 20) {
       showAlert('downloadError', 'Maximum 20 accounts at a time.');
       return;
     }
@@ -649,26 +870,33 @@
     document.getElementById('downloadBtn').disabled = true;
     activeJobs = {};
 
-    const phoneGroupMap = {};
-    allAccounts.forEach(a => { phoneGroupMap[a.phone] = a.group || ''; });
+    const acctGroupMap = {};
+    allAccounts.forEach(a => {
+      const uid = a.platform + '_' + a.id;
+      acctGroupMap[uid] = a.group || '';
+    });
 
     const container = document.getElementById('jobRows');
     container.innerHTML = '';
-    phones.forEach(phone => {
-      const group = phoneGroupMap[phone];
+    items.forEach(item => {
+      const uid = item.uid;
+      const group = acctGroupMap[uid] || '';
       const groupHtml = group ? `<span class="group-badge">${esc(group)}</span>` : '';
-      activeJobs[phone] = { jobId: null, status: 'pending', count: 0 };
+      const pBadge = item.platform === 'amazon'
+        ? '<span class="platform-badge amz">AMZ</span>'
+        : '<span class="platform-badge fk">FK</span>';
+      activeJobs[uid] = { jobId: null, status: 'pending', count: 0, platform: item.platform, accountId: item.accountId };
       container.innerHTML += `
-        <div class="job-row" id="job_${phone}">
+        <div class="job-row" id="job_${uid}">
           <div class="job-header">
-            <span class="job-phone">${phone}${groupHtml}</span>
-            <span class="job-status running" id="status_${phone}">QUEUED</span>
+            <span class="job-phone">${esc(item.accountId)}${pBadge}${groupHtml}</span>
+            <span class="job-status running" id="status_${uid}">QUEUED</span>
           </div>
           <div class="job-progress-bar">
-            <div class="job-progress-fill" id="bar_${phone}"></div>
+            <div class="job-progress-fill" id="bar_${uid}"></div>
           </div>
-          <div class="job-message" id="msg_${phone}">Waiting to start...</div>
-          <div class="job-actions" id="actions_${phone}" style="display:none"></div>
+          <div class="job-message" id="msg_${uid}">Waiting to start...</div>
+          <div class="job-actions" id="actions_${uid}" style="display:none"></div>
         </div>`;
     });
 
@@ -676,45 +904,50 @@
     document.getElementById('batchSummary').classList.remove('active');
     setStep(3);
 
-    const promises = phones.map(phone => startSingleJob(phone, fromDate, toDate));
+    const promises = items.map(item => startSingleJob(item.uid, item.platform, item.accountId, fromDate, toDate));
     await Promise.allSettled(promises);
     showBatchSummary();
   }
 
-  async function startSingleJob(phone, fromDate, toDate) {
-    const row = document.getElementById(`job_${phone}`);
-    const statusEl = document.getElementById(`status_${phone}`);
-    const barEl = document.getElementById(`bar_${phone}`);
-    const msgEl = document.getElementById(`msg_${phone}`);
+  async function startSingleJob(uid, platform, accountId, fromDate, toDate) {
+    const row = document.getElementById(`job_${uid}`);
+    const statusEl = document.getElementById(`status_${uid}`);
+    const barEl = document.getElementById(`bar_${uid}`);
+    const msgEl = document.getElementById(`msg_${uid}`);
 
     row.className = 'job-row running';
     statusEl.className = 'job-status running';
     statusEl.textContent = 'RUNNING';
     msgEl.textContent = 'Starting...';
 
+    const apiUrl = platform === 'amazon' ? '/api/amazon/download' : '/api/download';
+    const body = platform === 'amazon'
+      ? { email: accountId, from_date: fromDate, to_date: toDate }
+      : { phone: accountId, from_date: fromDate, to_date: toDate };
+
     try {
-      const res = await fetch('/api/download', {
+      const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ phone, from_date: fromDate, to_date: toDate })
+        body: JSON.stringify(body)
       });
       const data = await res.json();
-      if (!data.success) { markJobError(phone, data.error); return; }
-      activeJobs[phone].jobId = data.job_id;
-      await trackJobProgress(phone, data.job_id);
+      if (!data.success) { markJobError(uid, data.error); return; }
+      activeJobs[uid].jobId = data.job_id;
+      await trackJobProgress(uid, data.job_id);
     } catch (e) {
-      markJobError(phone, 'Network error.');
+      markJobError(uid, 'Network error.');
     }
   }
 
-  function trackJobProgress(phone, jobId) {
+  function trackJobProgress(uid, jobId) {
     return new Promise((resolve) => {
-      const barEl = document.getElementById(`bar_${phone}`);
-      const msgEl = document.getElementById(`msg_${phone}`);
+      const barEl = document.getElementById(`bar_${uid}`);
+      const msgEl = document.getElementById(`msg_${uid}`);
 
       function handleEvent(data) {
         if (data.stage === 'complete') {
-          markJobDone(phone, data.result);
+          markJobDone(uid, data.result);
           resolve();
           return true;
         }
@@ -741,15 +974,15 @@
         };
         es.onerror = () => {
           es.close();
-          pollToCompletion(phone, jobId, handleEvent, resolve);
+          pollToCompletion(uid, jobId, handleEvent, resolve);
         };
       } catch (e) {
-        pollToCompletion(phone, jobId, handleEvent, resolve);
+        pollToCompletion(uid, jobId, handleEvent, resolve);
       }
     });
   }
 
-  function pollToCompletion(phone, jobId, handleEvent, resolve) {
+  function pollToCompletion(uid, jobId, handleEvent, resolve) {
     const interval = setInterval(async () => {
       try {
         const res = await fetch(`/api/job-status/${jobId}`);
@@ -757,25 +990,25 @@
         if (data.last_event) handleEvent(data.last_event);
         if (data.status === 'done') {
           clearInterval(interval);
-          markJobDone(phone, data.job);
+          markJobDone(uid, data.job);
           resolve();
         }
       } catch (e) {
-        document.getElementById(`msg_${phone}`).textContent = 'Waiting for server...';
+        document.getElementById(`msg_${uid}`).textContent = 'Waiting for server...';
       }
     }, 2000);
   }
 
-  function markJobDone(phone, result) {
-    const row = document.getElementById(`job_${phone}`);
-    const statusEl = document.getElementById(`status_${phone}`);
-    const barEl = document.getElementById(`bar_${phone}`);
-    const actionsEl = document.getElementById(`actions_${phone}`);
+  function markJobDone(uid, result) {
+    const row = document.getElementById(`job_${uid}`);
+    const statusEl = document.getElementById(`status_${uid}`);
+    const barEl = document.getElementById(`bar_${uid}`);
+    const actionsEl = document.getElementById(`actions_${uid}`);
     const count = result.count || 0;
-    const jobId = activeJobs[phone].jobId;
+    const jobId = activeJobs[uid].jobId;
 
-    activeJobs[phone].status = 'done';
-    activeJobs[phone].count = count;
+    activeJobs[uid].status = 'done';
+    activeJobs[uid].count = count;
     barEl.style.width = '100%';
     row.className = 'job-row done';
     statusEl.className = 'job-status done';
@@ -794,19 +1027,37 @@
       row.className = 'job-row error';
       statusEl.className = 'job-status error';
       statusEl.textContent = 'ERROR';
+
+      const isSessionExpired = /session expired|log in again/i.test(result.error);
+      const job = activeJobs[uid] || {};
+      if (isSessionExpired && job.platform === 'amazon') {
+        actionsEl.innerHTML = `
+          <span style="font-size:.85rem;color:var(--danger)">${esc(result.error)}</span>
+          <button class="btn-relogin" onclick="reloginAmazon('${esc(job.accountId)}','${uid}')">Re-login</button>`;
+      }
     }
   }
 
-  function markJobError(phone, errorMsg) {
-    const row = document.getElementById(`job_${phone}`);
-    const statusEl = document.getElementById(`status_${phone}`);
-    const msgEl = document.getElementById(`msg_${phone}`);
+  function markJobError(uid, errorMsg) {
+    const row = document.getElementById(`job_${uid}`);
+    const statusEl = document.getElementById(`status_${uid}`);
+    const msgEl = document.getElementById(`msg_${uid}`);
+    const actionsEl = document.getElementById(`actions_${uid}`);
 
-    activeJobs[phone].status = 'error';
+    activeJobs[uid].status = 'error';
     row.className = 'job-row error';
     statusEl.className = 'job-status error';
     statusEl.textContent = 'ERROR';
     msgEl.textContent = errorMsg;
+
+    const isSessionExpired = /session expired|log in again/i.test(errorMsg);
+    const job = activeJobs[uid] || {};
+    if (isSessionExpired && job.platform === 'amazon' && actionsEl) {
+      actionsEl.style.display = 'flex';
+      actionsEl.innerHTML = `
+        <span style="font-size:.85rem;color:var(--danger)">${esc(errorMsg)}</span>
+        <button class="btn-relogin" onclick="reloginAmazon('${esc(job.accountId)}','${uid}')">Re-login</button>`;
+    }
   }
 
   function showBatchSummary() {
@@ -918,6 +1169,9 @@
 
   document.getElementById('phoneInput').addEventListener('keydown', e => {
     if (e.key === 'Enter') startLogin();
+  });
+  document.getElementById('amzEmailInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startAmazonLogin();
   });
 </script>
 

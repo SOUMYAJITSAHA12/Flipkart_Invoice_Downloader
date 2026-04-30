@@ -13,6 +13,7 @@ import requests as http_requests
 from flask import Flask, Response, jsonify, render_template, request, send_file
 
 import downloader
+import amazon_downloader
 
 app = Flask(__name__)
 
@@ -255,7 +256,132 @@ def api_sync_to_cloud():
 
 
 # ──────────────────────────────────────────────
-#  Download API
+#  Amazon Login API
+# ──────────────────────────────────────────────
+
+@app.route("/api/amazon/login", methods=["POST"])
+def api_amazon_login():
+    """Open a real browser window for the user to log in to Amazon manually."""
+    data = request.get_json(silent=True) or {}
+    email = data.get("email", "").strip()
+    group = data.get("group", "").strip()
+
+    if not email or "@" not in email:
+        return jsonify({"success": False, "error": "Enter a valid email address."}), 400
+
+    result_holder = {}
+    done_event = threading.Event()
+
+    def run():
+        result_holder.update(amazon_downloader.open_login_browser(email))
+        done_event.set()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    done_event.wait(timeout=330)
+
+    if not done_event.is_set():
+        return jsonify({"success": False, "error": "Login timed out."}), 408
+
+    if result_holder.get("success") and group:
+        amazon_downloader.set_account_group(email, group)
+
+    status = 200 if result_holder.get("success") else 400
+    return jsonify(result_holder), status
+
+
+@app.route("/api/amazon/accounts", methods=["GET"])
+def api_amazon_accounts():
+    accounts = amazon_downloader.list_accounts()
+    return jsonify({"accounts": accounts})
+
+
+@app.route("/api/amazon/accounts/<path:email>", methods=["DELETE"])
+def api_amazon_remove_account(email):
+    removed = amazon_downloader.remove_account(email)
+    if removed:
+        return jsonify({"success": True, "message": f"Amazon account {email} removed."})
+    return jsonify({"success": False, "error": "Account not found."}), 404
+
+
+@app.route("/api/amazon/accounts/<path:email>/group", methods=["PUT"])
+def api_amazon_set_group(email):
+    data = request.get_json(silent=True) or {}
+    group = data.get("group", "").strip()
+    if not amazon_downloader.account_exists(email):
+        return jsonify({"success": False, "error": "Account not found."}), 404
+    amazon_downloader.set_account_group(email, group)
+    return jsonify({"success": True})
+
+
+# ──────────────────────────────────────────────
+#  Amazon Download API
+# ──────────────────────────────────────────────
+
+@app.route("/api/amazon/download", methods=["POST"])
+def api_amazon_download():
+    """Start a background Amazon invoice download job."""
+    data = request.get_json(silent=True) or {}
+    email = data.get("email", "").strip()
+    from_str = data.get("from_date", "").strip()
+    to_str = data.get("to_date", "").strip()
+
+    if not email or not from_str or not to_str:
+        return jsonify({"success": False, "error": "Email, from_date, and to_date are required."}), 400
+
+    if not amazon_downloader.account_exists(email):
+        return jsonify({"success": False, "error": "Account not found. Please log in first."}), 400
+
+    try:
+        from_date = datetime.strptime(from_str, "%Y-%m-%d")
+        to_date = datetime.strptime(to_str, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"success": False, "error": "Dates must be in YYYY-MM-DD format."}), 400
+
+    if from_date > to_date:
+        return jsonify({"success": False, "error": "from_date must be before to_date."}), 400
+
+    job_id = uuid.uuid4().hex[:12]
+
+    with _lock:
+        _jobs[job_id] = {"status": "running", "email": email}
+        _job_events[job_id] = []
+
+    def run():
+        import traceback
+        def on_progress(data):
+            print(f"[AMZ-JOB {job_id}] {data.get('stage', '?')}: {data.get('message', '')}", flush=True)
+            with _lock:
+                _job_events.setdefault(job_id, []).append(data)
+
+        on_progress({"stage": "queued", "message": "Waiting for available slot..."})
+        _download_semaphore.acquire()
+        try:
+            on_progress({"stage": "starting", "message": "Launching browser..."})
+            result = amazon_downloader.download_all_invoices(email, from_date, to_date, job_id, on_progress)
+            print(f"[AMZ-JOB {job_id}] RESULT: {result}", flush=True)
+        except Exception as e:
+            print(f"[AMZ-JOB {job_id}] CRASHED: {e}", flush=True)
+            traceback.print_exc()
+            result = {"success": False, "error": str(e)}
+        finally:
+            _download_semaphore.release()
+
+        with _lock:
+            _jobs[job_id] = {**_jobs.get(job_id, {}), **result, "status": "done"}
+            _job_events.setdefault(job_id, []).append({
+                "stage": "complete",
+                "result": result,
+            })
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+
+    return jsonify({"success": True, "job_id": job_id})
+
+
+# ──────────────────────────────────────────────
+#  Download API (Flipkart)
 # ──────────────────────────────────────────────
 
 @app.route("/api/download", methods=["POST"])

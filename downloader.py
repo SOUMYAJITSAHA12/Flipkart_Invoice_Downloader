@@ -202,7 +202,7 @@ def list_accounts() -> list[dict]:
     groups = _load_groups()
     accounts = []
     for f in os.listdir(SESSIONS_DIR):
-        if f.endswith(".json") and f != "groups.json":
+        if f.endswith(".json") and f != "groups.json" and not f.startswith("amz_"):
             phone = f.replace(".json", "")
             accounts.append({
                 "phone": phone,
